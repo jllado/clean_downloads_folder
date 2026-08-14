@@ -1,6 +1,21 @@
 # clean_downloads_folder
 
-Delete files older than 30 days from `~/Downloads` and remove empty directories.
+Delete files older than 30 days from `~/Downloads`, remove empty directories, and show desktop notifications before and after deletion.
+
+## Notifications
+
+The daily job sends:
+
+- one notification listing files that will be deleted in seven days
+- one notification listing files that were deleted during the current run
+
+Paths are displayed relative to `~/Downloads`, and no notification is sent when the corresponding list is empty. Advance notifications use the exact daily seven-day warning window and are not backfilled if that run is missed.
+
+Notifications require `notify-send`. On Ubuntu, install it with:
+
+```bash
+sudo apt install libnotify-bin
+```
 
 ## Install
 
