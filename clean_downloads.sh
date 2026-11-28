@@ -1,5 +1,9 @@
 #!/bin/bash
 
+# Populate mapfile arrays in this shell and propagate errors from find.
+shopt -s lastpipe
+set -o pipefail
+
 FOLDER="$HOME/Downloads"
 DAYS=30  # Number of days before deletion
 WARNING_DAYS=7
@@ -20,27 +24,41 @@ send_notification() {
     body+="${file#"$FOLDER"/}"$'\n'
   done
 
-  notify-send "$title" "${body%$'\n'}"
+  notify-send -- "$title" "${body%$'\n'}"
 }
 
-mapfile -d '' -t warning_files < <(find "$FOLDER" -type f -mtime "$WARNING_AGE" -print0)
+failures=()
+find "$FOLDER" -type f -mtime "$WARNING_AGE" -print0 | mapfile -d '' -t warning_files ||
+  failures+=("Could not finish scanning $FOLDER for upcoming deletions.")
 
 if ((${#warning_files[@]})); then
-  send_notification "Downloads cleanup: files will be deleted in $WARNING_DAYS days" "${warning_files[@]}"
+  send_notification "Downloads cleanup: files will be deleted in $WARNING_DAYS days" "${warning_files[@]}" ||
+    failures+=("Could not send the advance warning notification.")
 fi
 
-mapfile -d '' -t expired_files < <(find "$FOLDER" -type f -mtime +"$DAYS" -print0)
+find "$FOLDER" -type f -mtime +"$DAYS" -print0 | mapfile -d '' -t expired_files ||
+  failures+=("Could not finish scanning $FOLDER for expired files.")
 deleted_files=()
 
 for file in "${expired_files[@]}"; do
   if rm -f -- "$file"; then
     deleted_files+=("$file")
+  else
+    failures+=("Could not delete ${file#"$FOLDER"/}.")
   fi
 done
 
 if ((${#deleted_files[@]})); then
-  send_notification "Downloads cleanup: files deleted" "${deleted_files[@]}"
+  send_notification "Downloads cleanup: files deleted" "${deleted_files[@]}" ||
+    failures+=("Could not send the deletion notification.")
 fi
 
-# Delete empty folders
-find "$FOLDER" -type d -empty -delete
+find "$FOLDER" -mindepth 1 -type d -empty -delete ||
+  failures+=("Could not finish removing empty folders in $FOLDER.")
+
+if ((${#failures[@]})); then
+  details=$(printf '%s\n' "${failures[@]}")
+  logger -t clean-downloads -- "Downloads cleanup failed: $details"
+  notify-send --urgency=critical "Downloads cleanup failed" "$details"
+  exit 1
+fi

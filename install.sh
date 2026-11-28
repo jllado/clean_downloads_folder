@@ -16,22 +16,28 @@ if [ ! -f "$SOURCE_SCRIPT" ]; then
   exit 1
 fi
 
-sudo cp "$SOURCE_SCRIPT" "$TARGET_SCRIPT"
-sudo chmod a+x "$TARGET_SCRIPT"
+if ! cmp -s "$SOURCE_SCRIPT" "$TARGET_SCRIPT" || [ ! -x "$TARGET_SCRIPT" ]; then
+  sudo install -m 0755 "$SOURCE_SCRIPT" "$TARGET_SCRIPT"
+fi
 
 mkdir -p "$ANACRON_DIR" "$ANACRONTAB_DIR"
 
-if [ ! -f "$ANACRONTAB_FILE" ]; then
-  cp /etc/anacrontab "$ANACRONTAB_FILE"
-fi
-
-if ! grep -Fqx "$ANACRON_JOB" "$ANACRONTAB_FILE"; then
-  printf '\n%s\n' "$ANACRON_JOB" >> "$ANACRONTAB_FILE"
-fi
-
 CURRENT_CRONTAB="$(mktemp)"
 UPDATED_CRONTAB="$(mktemp)"
-trap 'rm -f "$CURRENT_CRONTAB" "$UPDATED_CRONTAB"' EXIT
+UPDATED_ANACRONTAB="$(mktemp "$ANACRONTAB_DIR/.anacrontab.XXXXXXXX")"
+trap 'rm -f "$CURRENT_CRONTAB" "$UPDATED_CRONTAB" "$UPDATED_ANACRONTAB"' EXIT
+
+# Run with the home inherited from user cron, before any job-specific overrides.
+printf '%s\n' "$ANACRON_JOB" > "$UPDATED_ANACRONTAB"
+if [ -f "$ANACRONTAB_FILE" ]; then
+  other_jobs="$(awk -v job="$ANACRON_JOB" '$0 != job' "$ANACRONTAB_FILE")"
+  # Older installations copied the system schedule, including HOME=/root.
+  if [[ -n "$other_jobs" && "$other_jobs" != "$(cat /etc/anacrontab)" ]]; then
+    printf '%s\n' "$other_jobs" >> "$UPDATED_ANACRONTAB"
+  fi
+fi
+/usr/sbin/anacron -T -t "$UPDATED_ANACRONTAB" -S "$ANACRON_DIR"
+mv "$UPDATED_ANACRONTAB" "$ANACRONTAB_FILE"
 
 if crontab -l > "$CURRENT_CRONTAB" 2>/dev/null; then
   :
