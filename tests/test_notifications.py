@@ -53,6 +53,13 @@ class CleanupNotifications(unittest.TestCase):
         self.notifications.write_text("")
         self.assertEqual(self.cleanup(), (0, ""))
 
+    def test_large_warning_lists_use_a_file_count(self):
+        for index in range(700):
+            self.file("é" * 100 + str(index), 24)
+        status, notices = self.cleanup()
+        self.assertEqual(status, 0)
+        self.assertIn(f"700 files in {self.downloads}", notices)
+
     def test_partial_deletion_reports_both_results(self):
         locked = self.file("locked", 32)
         removed = self.file("removable", 32)

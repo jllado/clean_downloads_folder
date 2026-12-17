@@ -17,6 +17,7 @@ send_notification() {
   local title="$1"
   local body=""
   local file
+  local LC_ALL=C  # Measure the notification body in bytes.
 
   shift
 
@@ -24,6 +25,10 @@ send_notification() {
     body+="${file#"$FOLDER"/}"$'\n'
   done
 
+  # Linux limits the size of a single command-line argument.
+  if ((${#body} > 131072)); then
+    body="$# files in $FOLDER"
+  fi
   notify-send -- "$title" "${body%$'\n'}"
 }
 

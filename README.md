@@ -1,6 +1,6 @@
 # clean_downloads_folder
 
-Delete files older than 30 days from `~/Downloads`, remove empty directories, and show desktop notifications before and after deletion.
+Delete files older than 30 days from `~/Downloads`, remove empty subdirectories, and show desktop notifications before and after deletion.
 
 ## Notifications
 
@@ -10,19 +10,19 @@ The daily job sends:
 - one notification listing files that were deleted during the current run
 - one critical notification explaining any scan, deletion, or notification failures
 
-The file lists use paths relative to `~/Downloads`. A successful run with nothing to report stays silent. Advance notifications use the exact daily seven-day warning window and are not backfilled if that run is missed.
+The file lists use paths relative to `~/Downloads`. If the list exceeds the Linux argument size limit, the notification shows the file count instead. A successful run with nothing to report stays silent. Advance notifications use the exact daily seven-day warning window and are not backfilled if that run is missed.
 
 If some files are deleted and others fail, you receive both the deletion list and the failure alert. The job also exits with a failure status and records the reason in the system journal. You can check it even if the desktop was unavailable with `journalctl -t clean-downloads`.
 
-Notifications require `notify-send`. On Ubuntu, install it with:
+On Ubuntu, install the scheduler and desktop notification tools with the following command.
 
 ```bash
-sudo apt install libnotify-bin
+sudo apt install cron anacron libnotify-bin
 ```
 
 ## Install
 
-Run:
+Run the installer as your regular user.
 
 ```bash
 bash install.sh
@@ -30,21 +30,21 @@ bash install.sh
 
 The installer:
 
-- installs `clean_downloads.sh` to `/usr/local/bin/clean_downloads.sh`
+- installs `clean_downloads.sh` to `~/.local/bin/clean_downloads.sh`
 - creates the user-level `anacron` directories under `~/.local`
 - adds an hourly `crontab` entry to run `anacron`
 - places the daily cleanup first in the user `anacrontab` so it inherits your home directory from cron
 
-Rerun the installer to repair a previous installation. It removes an unmodified copy of the system schedule and preserves other custom entries.
+Rerunning the installer migrates the old system-wide cleanup job and removes the copied root settings and system jobs. Other custom jobs are preserved.
 
-The script deletes files permanently.
+The script deletes files permanently. After a repair, the next daily run includes overdue files. Preview them first with `find "$HOME/Downloads" -type f -mtime +30 -print`.
 
 ## What Gets Installed
 
 Installed script:
 
 ```text
-/usr/local/bin/clean_downloads.sh
+~/.local/bin/clean_downloads.sh
 ```
 
 Hourly `crontab` entry:
@@ -56,7 +56,7 @@ Hourly `crontab` entry:
 User `anacrontab` entry:
 
 ```text
-1       10      clean.downloads /usr/local/bin/clean_downloads.sh
+1       10      clean.downloads "$HOME/.local/bin/clean_downloads.sh"
 ```
 
 ## Manual Setup
@@ -64,8 +64,7 @@ User `anacrontab` entry:
 If you do not want to use `install.sh`, run:
 
 ```bash
-sudo cp clean_downloads.sh /usr/local/bin/clean_downloads.sh
-sudo chmod a+x /usr/local/bin/clean_downloads.sh
+install -Dm755 clean_downloads.sh ~/.local/bin/clean_downloads.sh
 
 mkdir -p ~/.local/var/spool/anacron
 mkdir -p ~/.local/etc
@@ -81,5 +80,5 @@ Then add this line to your `crontab`:
 Place this line first in `~/.local/etc/anacrontab`, before any environment assignments:
 
 ```text
-1       10      clean.downloads /usr/local/bin/clean_downloads.sh
+1       10      clean.downloads "$HOME/.local/bin/clean_downloads.sh"
 ```
